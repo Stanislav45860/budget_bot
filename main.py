@@ -1,6 +1,7 @@
 import os
+import asyncio
 from fastapi import FastAPI, Request
-from aiogram import Bot, Dispatcher, types,F
+from aiogram import Bot, Dispatcher, types, F
 from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
@@ -10,7 +11,7 @@ from mainkb import get_main_menu, get_budget_menu
 
 BOT_TOKEN = os.environ.get("BOT_TOKEN")
 MY_USER_ID = int(os.environ.get("MY_USER_ID", 0))
-#WEBHOOK_URL = os.environ.get("WEBHOOK_URL")
+WEBHOOK_URL = os.environ.get("WEBHOOK_URL") # https://IP:8443/webhook
 
 bot = Bot(token=BOT_TOKEN)
 dp = Dispatcher()
@@ -101,14 +102,37 @@ async def webhook(request: Request):
 async def root():
     return {"status": "ok"}
 
+@app.post("/webhook")
+async def webhook(request: Request):
+    update = types.Update(**await request.json())
+    await dp.feed_update(bot, update)
+    return {"ok": True}
+
+@app.on_event("startup")
+async def on_startup():
+    # Читаем сертификаты
+    with open("public.pem", "rb") as f:
+        cert = f.read()
+    with open("private.key", "rb") as f:
+        key = f.read()
+    
+    # Устанавливаем вебхук с сертификатом
+    await bot.set_webhook(
+        url=WEBHOOK_URL,
+        certificate=types.FSInputFile("public.pem")
+    )
+    print(f"Webhook установлен на {WEBHOOK_URL}")
+
+@app.get("/")
+async def root():
+    return {"status": "ok"}
+
 if __name__ == "__main__":
-    import asyncio
-    from aiogram import executor
-    
-    # Запускаем бота в режиме polling (самый простой способ)
-    async def main():
-        # Удаляем вебхук, если он был установлен ранее (чтобы polling работал)
-        await bot.delete_webhook(drop_pending_updates=True)
-        await dp.start_polling(bot)
-    
-    asyncio.run(main())
+    # Запускаем на порту 8443 с SSL
+    uvicorn.run(
+        app,
+        host="0.0.0.0",
+        port=8443,
+        ssl_keyfile="private.key",
+        ssl_certfile="public.pem"
+    )
