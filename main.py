@@ -1,5 +1,6 @@
 import os
 import asyncio
+from dotenv import load_dotenv
 from fastapi import FastAPI, Request
 from aiogram import Bot, Dispatcher, types, F
 from aiogram.filters import Command
@@ -8,7 +9,7 @@ from aiogram.fsm.state import State, StatesGroup
 import uvicorn
 
 from mainkb import get_main_menu, get_budget_menu
-
+load_dotenv()
 BOT_TOKEN = os.environ.get("BOT_TOKEN")
 MY_USER_ID = int(os.environ.get("MY_USER_ID", 0))
 WEBHOOK_URL = os.environ.get("WEBHOOK_URL") # https://IP:8443/webhook
