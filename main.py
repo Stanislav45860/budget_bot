@@ -6,6 +6,7 @@ from aiogram import Bot, Dispatcher, types, F
 from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
+from database import init_db, save_budget, get_budget
 import uvicorn
 
 from mainkb import get_main_menu, get_budget_menu
@@ -24,6 +25,7 @@ class BudgetStates(StatesGroup):
 
 @dp.message(Command("start"))
 async def start(message: types.Message):
+    print(f"Пришло сообщение от ID: {message.from_user.id}, в .env записано: {MY_USER_ID}")
     if message.from_user.id != MY_USER_ID:
         return
     await message.answer(
@@ -93,6 +95,24 @@ async def menu_analytics(message: types.Message):
         return
     await message.answer("Тут будет аналитика и графики. (Скоро добавим)")
 
+@dp.message(BudgetStates.waiting_for_amount)
+async def process_amount(message: types.Message, state: FSMContext):
+    try:
+        amount = float(message.text)
+    except ValueError:
+        await message.answer("Пожалуйста, введи число (например: 1000).")
+        return
+
+    data = await state.get_data()
+    month = data.get("month")
+    # Сохраняем в базу данных!
+    if save_budget(month, amount):
+        await message.answer(f"✅ Бюджет на {month} в размере {amount} BYN успешно сохранен в базу!")
+    else:
+        await message.answer("❌ Ошибка при сохранении бюджета. Попробуй еще раз.")
+        
+    await state.clear()
+
 @app.post("/webhook")
 async def webhook(request: Request):
     update = types.Update(**await request.json())
@@ -111,6 +131,7 @@ async def webhook(request: Request):
 
 @app.on_event("startup")
 async def on_startup():
+    init_db()
     # Читаем сертификаты
     with open("public.pem", "rb") as f:
         cert = f.read()
