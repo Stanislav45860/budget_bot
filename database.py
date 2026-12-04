@@ -67,3 +67,23 @@ def get_budget(month):
     row = cur.fetchone()
     conn.close()
     return row[0] if row else None
+
+# Сохранить категорию
+def save_category(budget_month, name, limit_amount):
+    conn = sqlite3.connect("budget.db")
+    cur = conn.cursor()
+    cur.execute(
+        "INSERT INTO categories (budget_month, name, limit_amount) VALUES (?, ?, ?)",
+        (budget_month, name, limit_amount)
+    )
+    conn.commit()
+    conn.close()
+
+# Получить категории для бюджета
+def get_categories(budget_month):
+    conn = sqlite3.connect("budget.db")
+    cur = conn.cursor()
+    cur.execute("SELECT name, limit_amount FROM categories WHERE budget_month = ?", (budget_month,))
+    rows = cur.fetchall()
+    conn.close()
+    return rows

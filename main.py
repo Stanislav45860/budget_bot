@@ -7,7 +7,7 @@ from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.fsm.storage.memory import MemoryStorage
-from database import init_db, save_budget, get_budget
+from database import init_db, save_budget, get_budget,save_category,get_categories
 import uvicorn
 
 from mainkb import get_main_menu, get_budget_menu
@@ -26,6 +26,8 @@ app = FastAPI()
 class BudgetStates(StatesGroup):
     waiting_for_month = State()
     waiting_for_amount = State()
+    waiting_for_category_name = State() # <-- Новое
+    waiting_for_category_limit = State()
 
 @dp.message(Command("start"))
 async def start(message: types.Message):
@@ -69,7 +71,7 @@ async def process_month(message: types.Message, state: FSMContext):
 @dp.message(BudgetStates.waiting_for_amount)
 async def process_amount(message: types.Message, state: FSMContext):
     try:
-        amount = float(message.text.replace(",", "."))
+        amount = float(message.text)
     except ValueError:
         await message.answer("Пожалуйста, введи число (например: 1000).")
         return
@@ -77,11 +79,46 @@ async def process_amount(message: types.Message, state: FSMContext):
     data = await state.get_data()
     month = data.get("month")
     
-    if save_budget(month, amount):
-        await message.answer(f"✅ Бюджет на {month} в размере {amount} BYN успешно сохранен в базу!")
-    else:
-        await message.answer("❌ Ошибка при сохранении бюджета. Попробуй еще раз.")
-        
+    # Сохраняем общий бюджет
+    save_budget(month, amount)
+    
+    await message.answer(f"✅ Общий бюджет на {month} ({amount} BYN) сохранен.\nТеперь давай добавим категории.\n\nНапиши название первой категории (например: Маркетплейсы):")
+    await state.set_state(BudgetStates.waiting_for_category_name)
+
+@dp.message(BudgetStates.waiting_for_category_name)
+async def process_category_name(message: types.Message, state: FSMContext):
+    await state.update_data(current_category=message.text)
+    await message.answer(f"Категория: {message.text}.\nТеперь напиши лимит для неё (например: 300):")
+    await state.set_state(BudgetStates.waiting_for_category_limit)
+
+@dp.message(BudgetStates.waiting_for_category_limit)
+async def process_category_limit(message: types.Message, state: FSMContext):
+    try:
+        limit = float(message.text)
+    except ValueError:
+        await message.answer("Пожалуйста, введи число (например: 300).")
+        return
+
+    data = await state.get_data()
+    month = data.get("month")
+    category_name = data.get("current_category")
+    
+    # Сохраняем категорию
+    save_category(month, category_name, limit)
+    
+    await message.answer(
+        f"✅ Категория '{category_name}' с лимитом {limit} BYN добавлена!\n\n"
+        f"Хочешь добавить еще одну категорию?\n"
+        f"Напиши название следующей категории (или нажми /done, чтобы закончить):"
+    )
+    # Возвращаемся в режим ожидания названия категории (цикл)
+    await state.set_state(BudgetStates.waiting_for_category_name)
+
+@dp.message(Command("done"))
+async def finish_budget(message: types.Message, state: FSMContext):
+    data = await state.get_data()
+    month = data.get("month")
+    await message.answer(f"🎉 Бюджет на {month} полностью создан! Все категории сохранены.", reply_markup=get_main_menu())
     await state.clear()
 
 @dp.callback_query(F.data == "back_to_main")
